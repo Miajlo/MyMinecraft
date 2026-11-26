@@ -147,62 +147,51 @@ public readonly struct TextureData
         return uvsToRotate;
     }
 
-    public static Faces MapFaceRotation(Faces face, Faces rotation)
-    {
-        // Handle rotation for the FRONT face
-        if (rotation == Faces.FRONT)
-        {
-            if (face == Faces.FRONT)
-                return Faces.TOP;
-            if (face == Faces.BACK)
-                return Faces.BOTTOM;
-            if (face == Faces.TOP)
-                return Faces.FRONT;
-            if (face == Faces.BOTTOM)
-                return Faces.BACK;
-        }
+    public static Faces MapFaceRotation(Faces face, Faces rotation) => (rotation, face) switch {
+        (Faces.FRONT, Faces.FRONT) => Faces.TOP,
+        (Faces.FRONT, Faces.BACK) => Faces.BOTTOM,
+        (Faces.FRONT, Faces.TOP) => Faces.BACK,
+        (Faces.FRONT, Faces.BOTTOM) => Faces.FRONT,
 
-        // Handle rotation for the BACK face (reversing FRONT logic)
-        if (rotation == Faces.BACK)
-        {
-            if (face == Faces.TOP)
-                return Faces.BACK;
-            if (face == Faces.BOTTOM)
-                return Faces.FRONT;
-            if (face == Faces.FRONT)
-                return Faces.BOTTOM;
-            if (face == Faces.BACK)
-                return Faces.TOP;
-        }
+        (Faces.BACK, Faces.BACK) => Faces.TOP,
+        (Faces.BACK, Faces.FRONT) => Faces.BOTTOM,
+        (Faces.BACK, Faces.TOP) => Faces.FRONT,
+        (Faces.BACK, Faces.BOTTOM) => Faces.BACK,
 
-        // Handle rotation for the LEFT face
-        if (rotation == Faces.LEFT)
-        {
-            if (face == Faces.TOP)
-                return Faces.RIGHT;
-            if (face == Faces.BOTTOM)
-                return Faces.LEFT;
-            if (face == Faces.RIGHT)
-                return Faces.BOTTOM;
-            if (face == Faces.LEFT)
-                return Faces.TOP;
-        }
+        (Faces.LEFT, Faces.LEFT) => Faces.TOP,
+        (Faces.LEFT, Faces.RIGHT) => Faces.BOTTOM,
+        (Faces.LEFT, Faces.TOP) => Faces.RIGHT,
+        (Faces.LEFT, Faces.BOTTOM) => Faces.LEFT,
 
-        // Handle rotation for the RIGHT face
-        if (rotation == Faces.RIGHT)
-        {
-            if (face == Faces.TOP)
-                return Faces.LEFT;
-            if (face == Faces.BOTTOM)
-                return Faces.RIGHT;
-            if (face == Faces.LEFT)
-                return Faces.BOTTOM;
-            if (face == Faces.RIGHT)
-                return Faces.TOP;
-        }
+        (Faces.RIGHT, Faces.RIGHT) => Faces.TOP,
+        (Faces.RIGHT, Faces.LEFT) => Faces.BOTTOM,
+        (Faces.RIGHT, Faces.TOP) => Faces.LEFT,
+        (Faces.RIGHT, Faces.BOTTOM) => Faces.RIGHT,
 
-        // If no match (or other rotations), return the face as is
-        return face;
+        _ => face
+    };
+
+    public static int GetQuarterRotations(Faces face, Faces rotation)
+        => (face, rotation) switch {
+            (Faces.FRONT, Faces.LEFT) => 1,
+            (Faces.FRONT, Faces.RIGHT) => -1,
+            (Faces.BACK, Faces.LEFT) => -1,
+            (Faces.BACK, Faces.RIGHT) => 1,
+            (Faces.LEFT, Faces.FRONT) => 1,
+            (Faces.LEFT, Faces.BACK) => -1,
+            (Faces.RIGHT, Faces.FRONT) => -1,
+            (Faces.RIGHT, Faces.BACK) => 1,
+            _ => 0
+        };
+
+    public static List<Vector2> RotateUvs(List<Vector2> uvs, int quearterTurns) {
+        int n = ((quearterTurns % 4) + 4) % 4;
+
+        List<Vector2> result = [];
+
+        for (int i = 0; i < 4; i++)
+            result.Add(uvs[(i + n) % 4]);   // n = 1 does the same as your three swaps
+        return result;
     }
 
     private static void Swap<T>(ref T item1, ref T item2)

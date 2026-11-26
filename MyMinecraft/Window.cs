@@ -13,7 +13,7 @@ public class Window : GameWindow {
     private Stopwatch stopwatch;
     private int frameCount;
 
-    public int renderDistance = 3;
+    public int renderDistance = 1;
     public World world = new World(0, new(), "My World");
     
     Camera? camera;

@@ -100,7 +100,7 @@ public class Server {
                         meshSem.Release(remeshCount);
                 }
                 this.crossChunkData.TryRemove(chunk.position, out _);
-                world.AddGeneratedChunk(chunk.position);
+                //world.AddGeneratedChunk(chunk.position);
                 chunksToMesh.Enqueue(chunk);                
             }
             if (releaseCount > 0)
@@ -193,8 +193,8 @@ public class Server {
                 _ = chunksToRender.TryRemove(chunk.position, out _);
                 try {
                     var tmp = world.RemoveChunk(chunk.position);
-                    if (tmp.Dirty)
-                        SaveChunkData(tmp);
+                    //if (tmp.Dirty)
+                    //    SaveChunkData(tmp);
                 }
                 catch(ArgumentException argEx) {
                     Console.WriteLine(argEx.Message);
@@ -747,26 +747,39 @@ public class Server {
     #region FILE_CONTROL
 
     public void SaveChunkData(Chunk chunk) {
+        Console.WriteLine($"[ INFO ]: Saving data for chunk [ {chunk.position} ]");
         var path = world.path;
         if (!Directory.Exists(path)) {
             Console.WriteLine("[ ERROR ]: World folder does not exist");
             return;
         }
 
+        string regionsDir = Path.Join(path, "regions");
+        if (!Directory.Exists(regionsDir))
+            Directory.CreateDirectory(regionsDir);
+
         int regionX = chunk.position.X / World.REGION_SIZE;
         int regionZ = chunk.position.Y / World.REGION_SIZE;
-        string regionDir = Path.Join(path, $"reg_{regionX}_{regionZ}");
-
-        if (!Directory.Exists(regionDir))
-            Directory.CreateDirectory(regionDir);
-
-        string filePath = Path.Join(regionDir, $"chunk_{chunk.position.X}_{chunk.position.Y}.bin");
+        string filePath = Path.Join(regionsDir, $"r.{regionX}.{regionZ}.bin");
 
         try {
-            using (var writer = new BinaryWriter(File.Open(filePath, FileMode.Create))) {
-                writer.Write(chunk.chunkBlocks.Length); // Write count first
-                foreach (var block in chunk.chunkBlocks) {
-                    writer.Write((ushort)block.type); // Write each block as ushort
+            int chunkIndex = (chunk.position.X % World.REGION_SIZE) + (chunk.position.Z % World.REGION_SIZE) * World.REGION_SIZE;
+
+            using (var stream = File.Open(filePath, FileMode.OpenOrCreate, FileAccess.ReadWrite)) {
+                using (var writer = new BinaryWriter(stream)) {
+                    long indexOffset = chunkIndex * sizeof(long);
+                    long dataOffset = World.REGION_SIZE * World.REGION_SIZE * sizeof(long); // After all indices
+
+                    // Seek to this chunk's index entry
+                    writer.Seek((int)indexOffset, SeekOrigin.Begin);
+                    writer.Write(dataOffset + stream.Length - dataOffset); // Write offset where this chunk data goes
+
+                    // Seek to end and write chunk data
+                    writer.Seek(0, SeekOrigin.End);
+                    writer.Write(chunk.chunkBlocks.Length);
+                    foreach (var block in chunk.chunkBlocks) {
+                        writer.Write((ushort)block.type);
+                    }
                 }
             }
         }
@@ -776,27 +789,39 @@ public class Server {
     }
 
     public Chunk LoadChunkData(Vector3i position) {
+        Console.WriteLine($"[ INFO ]: Loading data for chunk [ {position} ]");
+
         var path = world.path;
         if (!Directory.Exists(path)) {
             Console.WriteLine("[ ERROR ]: World folder does not exist");
             return null;
         }
 
+        string regionsDir = Path.Join(path, "regions");
         int regionX = position.X / World.REGION_SIZE;
         int regionZ = position.Y / World.REGION_SIZE;
-        string regionDir = Path.Join(path, $"reg_{regionX}_{regionZ}");
-        string filePath = Path.Join(regionDir, $"chunk_{position.X}_{position.Y}.bin");
+        string filePath = Path.Join(regionsDir, $"r.{regionX}.{regionZ}.bin");
 
         if (!File.Exists(filePath)) {
-            Console.WriteLine("[ INFO ]: Chunk file not found.");
+            Console.WriteLine("[ INFO ]: Region file not found.");
             return null;
         }
 
         try {
+            int chunkIndex = (position.X % World.REGION_SIZE) + (position.Z % World.REGION_SIZE) * World.REGION_SIZE;
+
             using (var reader = new BinaryReader(File.Open(filePath, FileMode.Open))) {
-                int count = reader.ReadInt32();
-                var blocks = new List<Block>(count);
-                for (int i = 0; i < count; i++) {
+                // Read index
+                reader.BaseStream.Seek(chunkIndex * sizeof(long), SeekOrigin.Begin);
+                long offset = reader.ReadInt64();
+
+                if (offset == 0) return null; // Chunk not saved
+
+                // Seek to chunk data
+                reader.BaseStream.Seek(offset, SeekOrigin.Begin);
+                int blockCount = reader.ReadInt32();
+                var blocks = new List<Block>(blockCount);
+                for (int i = 0; i < blockCount; i++) {
                     blocks.Add(new Block((BlockType)reader.ReadUInt16()));
                 }
                 return new Chunk(position, blocks);
