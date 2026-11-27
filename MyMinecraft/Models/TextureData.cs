@@ -90,7 +90,7 @@ public readonly struct TextureData
         if (rotation == Faces.TOP || rotation == Faces.BOTTOM)
             return GetUVsNoRotation(face, topLeft);
 
-        return GetUVsWithRot(face, topLeft, type, rotation);
+        return GetUVsWithRot(face, topLeft, type, Opposite(rotation));
     }
 
 
@@ -128,9 +128,10 @@ public readonly struct TextureData
     {
         // Start with the default (no rotation) UVs
         List<Vector2> uvs = GetUVsNoRotation(face, topLeft);
-        face = MapFaceRotation(face, rotation);
+        Faces sourceFace = MapFaceRotation(face, rotation);
 
-        if (!blockUVs.TryGetValue(type, out var faceUVs) || !faceUVs.TryGetValue(face, out topLeft))
+        if (!blockUVs.TryGetValue(type, out var faceUVs) ||
+            !faceUVs.TryGetValue(sourceFace, out topLeft))
         {
             throw new KeyNotFoundException($"UV coordinates not found for {type} - {face}");
         }
@@ -139,60 +140,109 @@ public readonly struct TextureData
 
         if (rotation != Faces.TOP)
         {
-            (uvsToRotate[0], uvsToRotate[2]) = (uvsToRotate[2], uvsToRotate[0]);
-            (uvsToRotate[2], uvsToRotate[3]) = (uvsToRotate[3], uvsToRotate[2]);
-            (uvsToRotate[0], uvsToRotate[1]) = (uvsToRotate[1], uvsToRotate[0]);
+            int t = 1;
+
+            if (face == Faces.RIGHT)
+                t = 3;
+
+            if (face == Faces.TOP)
+                t = rotation switch
+                {
+                    Faces.FRONT => 1,
+                    Faces.BACK => 3,
+                    Faces.LEFT => 0,
+                    Faces.RIGHT => 2,
+                    _ => 1
+                };
+            if (face == Faces.BOTTOM)
+                t = rotation switch
+                {
+                    Faces.FRONT => 0,
+                    Faces.BACK => 2,
+                    Faces.LEFT => 1,
+                    Faces.RIGHT => 3,
+                    _ => 1
+                };
+
+            uvsToRotate = [
+                uvsToRotate[t % 4],
+                uvsToRotate[(t + 1) % 4],
+                uvsToRotate[(t + 2) % 4],
+                uvsToRotate[(t + 3) % 4]
+            ];
         }
 
         return uvsToRotate;
     }
 
-    public static Faces MapFaceRotation(Faces face, Faces rotation) => (rotation, face) switch {
-        (Faces.FRONT, Faces.FRONT) => Faces.TOP,
-        (Faces.FRONT, Faces.BACK) => Faces.BOTTOM,
-        (Faces.FRONT, Faces.TOP) => Faces.BACK,
-        (Faces.FRONT, Faces.BOTTOM) => Faces.FRONT,
+    public static Faces MapFaceRotation(Faces face, Faces rotation)
+    {
+        // Handle rotation for the FRONT face
+        if (rotation == Faces.FRONT)
+        {
+            if (face == Faces.FRONT)
+                return Faces.TOP;
+            if (face == Faces.BACK)
+                return Faces.BOTTOM;
+            if (face == Faces.TOP)
+                return Faces.BACK;
+            if (face == Faces.BOTTOM)
+                return Faces.FRONT;
+        }
 
-        (Faces.BACK, Faces.BACK) => Faces.TOP,
-        (Faces.BACK, Faces.FRONT) => Faces.BOTTOM,
-        (Faces.BACK, Faces.TOP) => Faces.FRONT,
-        (Faces.BACK, Faces.BOTTOM) => Faces.BACK,
+        // Handle rotation for the BACK face (reversing FRONT logic)
+        if (rotation == Faces.BACK)
+        {
+            if (face == Faces.TOP)
+                return Faces.FRONT;
+            if (face == Faces.BOTTOM)
+                return Faces.BACK;
+            if (face == Faces.FRONT)
+                return Faces.BOTTOM;
+            if (face == Faces.BACK)
+                return Faces.TOP;
+        }
 
-        (Faces.LEFT, Faces.LEFT) => Faces.TOP,
-        (Faces.LEFT, Faces.RIGHT) => Faces.BOTTOM,
-        (Faces.LEFT, Faces.TOP) => Faces.RIGHT,
-        (Faces.LEFT, Faces.BOTTOM) => Faces.LEFT,
+        // Handle rotation for the LEFT face
+        if (rotation == Faces.LEFT)
+        {
+            if (face == Faces.TOP)
+                return Faces.RIGHT;
+            if (face == Faces.BOTTOM)
+                return Faces.LEFT;
+            if (face == Faces.RIGHT)
+                return Faces.BOTTOM;
+            if (face == Faces.LEFT)
+                return Faces.TOP;
+        }
 
-        (Faces.RIGHT, Faces.RIGHT) => Faces.TOP,
-        (Faces.RIGHT, Faces.LEFT) => Faces.BOTTOM,
-        (Faces.RIGHT, Faces.TOP) => Faces.LEFT,
-        (Faces.RIGHT, Faces.BOTTOM) => Faces.RIGHT,
+        // Handle rotation for the RIGHT face
+        if (rotation == Faces.RIGHT)
+        {
+            if (face == Faces.TOP)
+                return Faces.LEFT;
+            if (face == Faces.BOTTOM)
+                return Faces.RIGHT;
+            if (face == Faces.LEFT)
+                return Faces.BOTTOM;
+            if (face == Faces.RIGHT)
+                return Faces.TOP;
+        }
 
-        _ => face
-    };
-
-    public static int GetQuarterRotations(Faces face, Faces rotation)
-        => (face, rotation) switch {
-            (Faces.FRONT, Faces.LEFT) => 1,
-            (Faces.FRONT, Faces.RIGHT) => -1,
-            (Faces.BACK, Faces.LEFT) => -1,
-            (Faces.BACK, Faces.RIGHT) => 1,
-            (Faces.LEFT, Faces.FRONT) => 1,
-            (Faces.LEFT, Faces.BACK) => -1,
-            (Faces.RIGHT, Faces.FRONT) => -1,
-            (Faces.RIGHT, Faces.BACK) => 1,
-            _ => 0
-        };
-
-    public static List<Vector2> RotateUvs(List<Vector2> uvs, int quearterTurns) {
-        int n = ((quearterTurns % 4) + 4) % 4;
-
-        List<Vector2> result = [];
-
-        for (int i = 0; i < 4; i++)
-            result.Add(uvs[(i + n) % 4]);   // n = 1 does the same as your three swaps
-        return result;
+        // If no match (or other rotations), return the face as is
+        return face;
     }
+
+    public static Faces Opposite(Faces f) => f switch
+    {
+        Faces.FRONT => Faces.BACK,
+        Faces.BACK => Faces.FRONT,
+        Faces.LEFT => Faces.RIGHT,
+        Faces.RIGHT => Faces.LEFT,
+        Faces.TOP => Faces.BOTTOM,
+        Faces.BOTTOM => Faces.TOP,
+        _ => f
+    };
 
     private static void Swap<T>(ref T item1, ref T item2)
     {
